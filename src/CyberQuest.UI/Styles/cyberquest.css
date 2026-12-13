@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+/* Every project of the solution that uses Tailwind classes in Razor/JS is scanned here. */
+@source "../Components";
+@source "../wwwroot/js";
+@source "../../CyberQuest.Studio/Components";
+@source "../../CyberQuest.Player/Components";
+
+@theme {
+  --color-neon-cyan: #00f0ff;
+  --color-neon-pink: #ff2d95;
+  --color-neon-green: #39ff88;
+  --color-neon-yellow: #ffd23f;
+  --color-void: #05050a;
+  --color-panel: #0d0b25;
+  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-void);
+  color: #c9d1ff;
+  font-family: var(--font-mono);
+}
+
+.pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
+.glow-cyan { text-shadow: 0 0 6px var(--color-neon-cyan); }
+.glow-pink { text-shadow: 0 0 6px var(--color-neon-pink); }
+
+/* vignette over the scene */
+.crt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 60%, rgba(0, 0, 0, .55) 100%);
+}
+
+.thin-scroll { scrollbar-width: thin; scrollbar-color: #00f0ff66 transparent; }
+
+#blazor-error-ui {
+  background: #3b0a1a;
+  color: #fff;
+  display: none;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  padding: .6rem 1.2rem;
+  z-index: 1000;
+}

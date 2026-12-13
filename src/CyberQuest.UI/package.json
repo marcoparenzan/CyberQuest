@@ -1,0 +1,12 @@
+{
+  "name": "cyberquest-ui",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i ./Styles/cyberquest.css -o ./wwwroot/cyberquest.css --minify",
+    "watch:css": "tailwindcss -i ./Styles/cyberquest.css -o ./wwwroot/cyberquest.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.3",
+    "tailwindcss": "^4.3.3"
+  }
+}

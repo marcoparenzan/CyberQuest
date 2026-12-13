@@ -1,0 +1,57 @@
+@page "/"
+@rendermode renderMode
+@implements IAsyncDisposable
+@inject GameSessionFactory Games
+@inject CyberQuestOptions Options
+
+<PageTitle>@(_title ?? "CyberQuest")</PageTitle>
+
+<div class="fixed inset-0 bg-black">
+    @if (_error is not null)
+    {
+        <div class="mx-auto mt-16 max-w-3xl rounded border border-red-500/60 bg-black/80 p-6 text-sm text-red-300">
+            <h1 class="mb-3 text-lg font-bold text-red-400 outline-none" tabindex="-1">Could not load the story</h1>
+            <pre class="whitespace-pre-wrap">@_error</pre>
+        </div>
+    }
+    else if (_session is null)
+    {
+        <p class="p-6 text-neon-cyan/80">Loading...</p>
+    }
+    else
+    {
+        <GameView Session="_session" AssetBase="@_assetBase" Title="@_title" Graphics="@(string.IsNullOrWhiteSpace(Gfx) ? Options.Graphics : Gfx)" />
+    }
+</div>
+
+@code {
+    private static readonly InteractiveServerRenderMode renderMode = new(prerender: false);
+
+    /// <summary>Optional <c>?lang=it</c> in the URL overrides the configured language.</summary>
+    [SupplyParameterFromQuery(Name = "lang")] public string? Lang { get; set; }
+    /// <summary>Optional <c>?gfx=vga</c> (or <c>ega</c>, <c>hd</c>) in the URL overrides the configured look.</summary>
+    [SupplyParameterFromQuery(Name = "gfx")] public string? Gfx { get; set; }
+
+    private GameSession? _session;
+    private string? _error, _title;
+    private string _assetBase = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var story = Options.Story ?? Games.Catalog.Names().FirstOrDefault()
+                        ?? throw new InvalidOperationException($"No story found in {Games.Catalog.Root}.");
+            _assetBase = CyberQuestServiceExtensions.AssetBase(story);
+            _session = await Games.StartAsync(story, new GameStartOptions { Language = string.IsNullOrWhiteSpace(Lang) ? Options.Language : Lang });
+            _title = _session.Story.Title.ToUpperInvariant();
+        }
+        catch (StoryLoadException ex) { _error = ex.Message; }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_session is not null) await _session.DisposeAsync();
+    }
+}

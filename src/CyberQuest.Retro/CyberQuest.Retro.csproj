@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+    <Description>Retro renderers for CyberQuest scenes: VGA 256 colours (mode 13) and EGA 16 colours (mode 7), drawn on a Screen9 PCCanvas.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CyberQuest.Engine\CyberQuest.Engine.csproj" />
+    <PackageReference Include="Screen9" Version="1.0.0" />
+    <PackageReference Include="StbImageSharp" Version="2.30.15" />
+  </ItemGroup>
+
+</Project>

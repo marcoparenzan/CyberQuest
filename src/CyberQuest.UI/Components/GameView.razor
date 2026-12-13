@@ -1,0 +1,162 @@
+@using CyberQuest.Engine.Parsing
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* The playable view: full-size scene canvas with a scrollable chat overlay. Put it in a positioned container. *@
+<div class="relative h-full w-full overflow-hidden bg-black">
+    <canvas @ref="_canvas" class="pixel absolute inset-0 h-full w-full object-cover"></canvas>
+    <div class="crt pointer-events-none absolute inset-0"></div>
+
+    @if (ShowHeader)
+    {
+        <header class="pointer-events-none absolute inset-x-0 top-0 flex items-baseline justify-between bg-gradient-to-b from-black/70 to-transparent px-4 pb-6 pt-3">
+            <h1 class="glow-pink text-xl font-bold tracking-[0.3em] text-neon-pink outline-none sm:text-2xl" tabindex="-1">@Title</h1>
+            <span class="text-xs text-neon-cyan/80">Moves: @(Session?.State.Moves ?? 0) · Parser: @_lastSource</span>
+        </header>
+    }
+
+    <div class="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-3 max-w-[36rem] sm:p-4">
+        <div @ref="_log" style="max-height: @LogMaxHeight" class="thin-scroll overflow-y-auto rounded border border-neon-cyan/40 bg-black/60 p-3 text-sm leading-relaxed shadow-[0_0_20px_rgba(0,240,255,.15)] backdrop-blur-sm">
+            @foreach (var e in _entries)
+            {
+                <p class="@ClassFor(e.Kind) mb-2 whitespace-pre-wrap">@e.Text</p>
+            }
+            @if (_busy)
+            {
+                <p class="animate-pulse text-neon-pink/80">▌ the parser is thinking...</p>
+            }
+        </div>
+
+        <form @onsubmit="SubmitAsync" class="flex items-center gap-2 rounded border border-neon-green/60 bg-black/75 px-3 py-2 backdrop-blur-sm">
+            <span class="glow-cyan text-neon-green">&gt;</span>
+            <input @ref="_input" @bind="_text" @bind:event="oninput" disabled="@(_busy || Session is null)" autocomplete="off" spellcheck="false"
+                   placeholder="what do you want to do?  e.g. «take the deck and look at the window»"
+                   class="w-full bg-transparent text-neon-green outline-none placeholder:text-neon-green/30" />
+            <button type="submit" disabled="@(_busy || Session is null)"
+                    class="rounded border border-neon-pink px-3 py-1 text-xs text-neon-pink hover:bg-neon-pink/20 disabled:opacity-40">
+                ENTER
+            </button>
+        </form>
+    </div>
+</div>
+
+@code {
+    private record Entry(string Kind, string Text);
+
+    /// <summary>The session to play. When the reference changes the log restarts with the session's start text.</summary>
+    [Parameter] public GameSession? Session { get; set; }
+    /// <summary>URL prefix of the story assets (see <c>MapStoryAssets</c> / <c>AssetBase</c>).</summary>
+    [Parameter, EditorRequired] public string AssetBase { get; set; } = "";
+    [Parameter] public bool ShowHeader { get; set; } = true;
+    /// <summary>CSS max-height of the chat panel (e.g. "38vh" full screen, "9rem" in a small box).</summary>
+    [Parameter] public string LogMaxHeight { get; set; } = "38vh";
+    [Parameter] public string Title { get; set; } = "CYBERQUEST";
+    /// <summary>The look of the scene: <c>hd</c>, <c>vga</c> (256 colours) or <c>ega</c> (16 colours).</summary>
+    [Parameter] public string Graphics { get; set; } = "hd";
+    /// <summary>Raised after every turn (Studio uses it to follow the game).</summary>
+    [Parameter] public EventCallback<TurnResult> OnTurn { get; set; }
+
+    private readonly List<Entry> _entries = [];
+    private ElementReference _canvas, _log, _input;
+    private IJSObjectReference? _module, _gameCanvas;
+    private GameSession? _shown;
+    private string _text = "", _lastSource = "—";
+    private bool _busy, _pushScene, _scrollDown;
+    private string _shownGraphics = "hd";
+    private readonly CanvasFeeder _feeder = new();
+
+    protected override void OnParametersSet()
+    {
+        var graphics = Services.Graphics.Normalize(Graphics);
+        if (graphics != _shownGraphics) { _shownGraphics = graphics; _pushScene = true; }
+        if (ReferenceEquals(Session, _shown)) return;
+        _shown = Session;
+        _entries.Clear();
+        _lastSource = "—";
+        if (Session is not null)
+        {
+            var lines = Session.StartLines;
+            for (var i = 0; i < lines.Count; i++)
+                _entries.Add(new(i == 0 && lines.Count > 1 && !lines[0].StartsWith("==") ? "sys" : "room", lines[i]));
+        }
+        _pushScene = true; _scrollDown = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/CyberQuest.UI/js/cyberquest.js");
+                _gameCanvas = await _module.InvokeAsync<IJSObjectReference>("createCanvas", _canvas, AssetBase);
+                _pushScene = true;
+            }
+            if (_pushScene && _gameCanvas is not null && Session is not null)
+            {
+                _pushScene = false;
+                await _feeder.PushAsync(_gameCanvas, Session.Scene, _shownGraphics, Session.Source);
+            }
+            if (_scrollDown && _module is not null)
+            {
+                _scrollDown = false;
+                await _module.InvokeVoidAsync("scrollToBottom", _log);
+            }
+            if (firstRender && _module is not null) await _module.InvokeVoidAsync("focus", _input);
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task SubmitAsync()
+    {
+        var input = _text.Trim();
+        if (input.Length == 0 || _busy || Session is null) return;
+        _text = "";
+        _entries.Add(new("user", "> " + input));
+        _busy = true;
+        StateHasChanged();
+
+        try
+        {
+            var turn = await Session.SubmitAsync(input);
+            _lastSource = turn.Command.Source;
+            foreach (var l in turn.Lines) _entries.Add(new(Session.State.Won && turn.Ended ? "win" : "out", l));
+            await OnTurn.InvokeAsync(turn);
+        }
+        catch (Exception ex)
+        {
+            _entries.Add(new("err", "Error: " + ex.Message));
+        }
+        finally
+        {
+            _busy = false;
+            _pushScene = true; _scrollDown = true;
+        }
+        StateHasChanged();
+        try { if (_module is not null) await _module.InvokeVoidAsync("focus", _input); }
+        catch (JSDisconnectedException) { }
+    }
+
+    private static string ClassFor(string kind) => kind switch
+    {
+        "user" => "text-neon-green",
+        "sys" => "text-neon-pink/90 italic",
+        "room" => "text-neon-cyan",
+        "win" => "text-yellow-300 font-bold",
+        "err" => "text-red-400",
+        _ => "text-slate-200"
+    };
+
+    /// <summary>Redraws the scene (call after changing the session state from outside).</summary>
+    public void Refresh() { _pushScene = true; StateHasChanged(); }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_gameCanvas is not null) { await _gameCanvas.InvokeVoidAsync("dispose"); await _gameCanvas.DisposeAsync(); }
+            if (_module is not null) await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

@@ -1,0 +1,125 @@
+@* Collapsible tree of the story files. Folders are derived from the relative paths; the selected file's ancestors open by themselves. *@
+
+<div class="text-xs" role="tree">
+    @foreach (var child in _root.Children)
+    {
+        @RenderNode(child, 0)
+    }
+</div>
+
+@code {
+    private sealed class Node(string name, string path, bool isFile)
+    {
+        public string Name { get; } = name;
+        public string Path { get; } = path;
+        public bool IsFile { get; } = isFile;
+        public List<Node> Children { get; } = [];
+        public int FileCount => IsFile ? 1 : Children.Sum(c => c.FileCount);
+    }
+
+    /// <summary>Relative paths of every file of the story, with forward slashes.</summary>
+    [Parameter] public IEnumerable<string> Paths { get; set; } = [];
+    /// <summary>The file shown in the centre pane (script or image).</summary>
+    [Parameter] public string? Selected { get; set; }
+    /// <summary>True for files with unsaved changes.</summary>
+    [Parameter] public Func<string, bool>? IsDirty { get; set; }
+    [Parameter] public EventCallback<string> OnOpen { get; set; }
+
+    private Node _root = new("", "", false);
+    private readonly HashSet<string> _collapsed = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
+    private string? _lastSelected;
+    private int _lastCount = -1;
+
+    protected override void OnParametersSet()
+    {
+        var paths = Paths.ToList();
+        _root = Build(paths);
+
+        // open the folders that lead to the selected file, once per selection (the user can still close them afterwards)
+        if (Selected is not null && Selected != _lastSelected)
+        {
+            _lastSelected = Selected;
+            var parts = Selected.Split('/');
+            for (var i = 1; i < parts.Length; i++) { var dir = string.Join('/', parts[..i]); _expanded.Add(dir); _collapsed.Remove(dir); }
+        }
+        // first time: top-level folders are open (rooms, assets), deeper ones closed
+        if (_lastCount < 0)
+            foreach (var d in _root.Children.Where(c => !c.IsFile)) _expanded.Add(d.Path);
+        _lastCount = paths.Count;
+    }
+
+    private static Node Build(IEnumerable<string> paths)
+    {
+        var root = new Node("", "", false);
+        foreach (var p in paths.Order(StringComparer.OrdinalIgnoreCase))
+        {
+            var parts = p.Split('/');
+            var cur = root;
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var isFile = i == parts.Length - 1;
+                var path = string.Join('/', parts[..(i + 1)]);
+                var next = cur.Children.FirstOrDefault(c => c.Path == path);
+                if (next is null) { next = new Node(parts[i], path, isFile); cur.Children.Add(next); }
+                cur = next;
+            }
+        }
+        Sort(root);
+        return root;
+    }
+
+    // folders first, then files; each group alphabetical
+    private static void Sort(Node n)
+    {
+        n.Children.Sort((a, b) => a.IsFile != b.IsFile ? (a.IsFile ? 1 : -1) : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        foreach (var c in n.Children) Sort(c);
+    }
+
+    // invariant culture: a decimal comma would make the CSS invalid
+    private static string Indent(int depth) => $"padding-left: {(0.25 + depth * 0.9).ToString(System.Globalization.CultureInfo.InvariantCulture)}rem";
+
+    private bool IsOpen(Node n) => _expanded.Contains(n.Path) && !_collapsed.Contains(n.Path);
+
+    private void Toggle(Node n)
+    {
+        if (IsOpen(n)) { _expanded.Remove(n.Path); _collapsed.Add(n.Path); }
+        else { _collapsed.Remove(n.Path); _expanded.Add(n.Path); }
+    }
+
+    private static string Kind(string path) =>
+        path.EndsWith(".bas", StringComparison.OrdinalIgnoreCase) ? "script" :
+        StudioSession.IsImage(path) ? "image" : "other";
+
+    private RenderFragment RenderNode(Node n, int depth) => @<div>
+        @if (n.IsFile)
+        {
+            var kind = Kind(n.Path);
+            var selected = n.Path == Selected;
+            <button role="treeitem" aria-selected="@selected" style="@Indent(depth)"
+                    class="@($"flex w-full items-center gap-1.5 truncate rounded py-0.5 pr-2 text-left hover:bg-white/5 {(selected ? "bg-neon-cyan/10 text-neon-cyan" : kind == "script" ? "text-slate-200" : "text-slate-400")}")"
+                    disabled="@(kind == "other")" @onclick="() => OnOpen.InvokeAsync(n.Path)" title="@n.Path">
+                <span class="@($"w-3 shrink-0 text-center {(kind == "script" ? "text-neon-pink" : kind == "image" ? "text-neon-green/80" : "text-slate-600")}")">@(kind == "script" ? "◆" : kind == "image" ? "▣" : "·")</span>
+                <span class="truncate">@n.Name</span>
+                @if (IsDirty?.Invoke(n.Path) == true) { <span class="ml-auto text-neon-yellow" title="modified">●</span> }
+            </button>
+        }
+        else
+        {
+            var open = IsOpen(n);
+            <button role="treeitem" aria-expanded="@open" style="@Indent(depth)"
+                    class="flex w-full items-center gap-1.5 rounded py-0.5 pr-2 text-left text-neon-cyan/90 hover:bg-white/5" @onclick="() => Toggle(n)">
+                <span class="w-3 shrink-0 text-center text-neon-cyan/70">@(open ? "▾" : "▸")</span>
+                <span class="truncate">@n.Name</span>
+                <span class="ml-auto text-slate-500">@n.FileCount</span>
+            </button>
+            @if (open)
+            {
+                @foreach (var c in n.Children)
+                {
+                    @RenderNode(c, depth + 1)
+                }
+            }
+        }
+    </div>;
+}

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AddRazorSupportForMvc>false</AddRazorSupportForMvc>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CyberQuest.Engine\CyberQuest.Engine.csproj" />
+    <ProjectReference Include="..\CyberQuest.Retro\CyberQuest.Retro.csproj" />
+    <PackageReference Include="RalfAI.Providers" Version="1.0.5" />
+  </ItemGroup>
+
+  <!-- Tailwind scans every Razor file of the solution and writes wwwroot/cyberquest.css (run `npm install` once here). -->
+  <Target Name="TailwindBuild" BeforeTargets="BeforeBuild" Condition="Exists('node_modules') And '$(SkipTailwind)' != 'true'">
+    <Exec Command="npm run build:css" WorkingDirectory="$(MSBuildProjectDirectory)" />
+  </Target>
+
+</Project>

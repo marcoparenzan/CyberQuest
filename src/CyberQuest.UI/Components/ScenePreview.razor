@@ -1,0 +1,58 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* Draws a SceneSnapshot with the same renderer as the game, without chat: used by Studio to preview a room. *@
+<div class="relative w-full overflow-hidden bg-black" style="aspect-ratio: 16 / 10;">
+    <canvas @ref="_canvas" class="pixel absolute inset-0 h-full w-full"></canvas>
+</div>
+
+@code {
+    [Parameter] public SceneSnapshot? Scene { get; set; }
+    [Parameter, EditorRequired] public string AssetBase { get; set; } = "";
+    /// <summary>The look: <c>hd</c>, <c>vga</c> or <c>ega</c>. The retro looks need <see cref="Source"/> to read the images.</summary>
+    [Parameter] public string Graphics { get; set; } = "hd";
+    [Parameter] public IStorySource? Source { get; set; }
+
+    private ElementReference _canvas;
+    private IJSObjectReference? _module, _gameCanvas;
+    private SceneSnapshot? _pushed;
+    private string? _pushedBase, _pushedGraphics;
+    private readonly CanvasFeeder _feeder = new();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/CyberQuest.UI/js/cyberquest.js");
+                _gameCanvas = await _module.InvokeAsync<IJSObjectReference>("createCanvas", _canvas, AssetBase);
+                _pushedBase = AssetBase;
+            }
+            // a new story means a new asset base: recreate the canvas object so images load from the right place
+            if (_module is not null && _pushedBase != AssetBase)
+            {
+                if (_gameCanvas is not null) { await _gameCanvas.InvokeVoidAsync("dispose"); await _gameCanvas.DisposeAsync(); }
+                _gameCanvas = await _module.InvokeAsync<IJSObjectReference>("createCanvas", _canvas, AssetBase);
+                _pushedBase = AssetBase; _pushed = null;
+            }
+            var graphics = Services.Graphics.Normalize(Graphics);
+            if (_gameCanvas is not null && Scene is not null && (!ReferenceEquals(Scene, _pushed) || graphics != _pushedGraphics))
+            {
+                _pushed = Scene; _pushedGraphics = graphics;
+                await _feeder.PushAsync(_gameCanvas, Scene, graphics, Source);
+            }
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_gameCanvas is not null) { await _gameCanvas.InvokeVoidAsync("dispose"); await _gameCanvas.DisposeAsync(); }
+            if (_module is not null) await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

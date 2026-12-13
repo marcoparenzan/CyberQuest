@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <UserSecretsId>cyberquest-marcosoft</UserSecretsId>
+    <AssemblyName>CyberQuest.Studio</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CyberQuest.UI\CyberQuest.UI.csproj" />
+  </ItemGroup>
+
+</Project>

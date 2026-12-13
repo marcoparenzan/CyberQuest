@@ -1,0 +1,380 @@
+@page "/"
+@rendermode renderMode
+@implements IDisposable
+@inject StudioSession Studio
+
+<PageTitle>CyberQuest Studio</PageTitle>
+
+<div class="flex h-screen flex-col bg-void text-sm text-slate-200">
+
+    @* ---------------- top bar ---------------- *@
+    <header class="flex flex-wrap items-center gap-3 border-b border-neon-pink/40 bg-panel px-3 py-2">
+        <h1 class="glow-pink text-lg font-bold tracking-[0.25em] text-neon-pink outline-none" tabindex="-1">CYBERQUEST&nbsp;STUDIO</h1>
+
+        <select class="rounded border border-neon-cyan/40 bg-black px-2 py-1 text-neon-cyan" @onchange="OnStoryChanged">
+            <option value="">— story —</option>
+            @foreach (var s in Studio.Stories())
+            {
+                <option value="@s" selected="@(s == Studio.StoryName)">@s</option>
+            }
+        </select>
+
+        <select class="rounded border border-neon-cyan/40 bg-black px-2 py-1 text-neon-cyan" @onchange="OnLanguageChanged" title="Language of the game texts (the logic is always English)" disabled="@(Studio.Source is null)">
+            @foreach (var l in Studio.Languages())
+            {
+                <option value="@l" selected="@(l == Studio.Language)">@l</option>
+            }
+        </select>
+        <select class="rounded border border-neon-cyan/40 bg-black px-2 py-1 text-neon-cyan" @onchange="OnGraphicsChanged" title="Look of the scene: HD, VGA 256 colours (mode 13) or EGA 16 colours (mode 7)">
+            @foreach (var g in CyberQuest.UI.Services.Graphics.All)
+            {
+                <option value="@g" selected="@(g == Studio.Graphics)">@CyberQuest.UI.Services.Graphics.Label(g)</option>
+            }
+        </select>
+
+        <button class="@Btn(Studio.AnyDirty)" disabled="@(!Studio.AnyDirty)" @onclick="SaveAll" title="Ctrl+S">Save all</button>
+        <button class="@Btn(true)" disabled="@(Studio.Source is null)" @onclick="CheckNow">Check</button>
+        <span class="w-px self-stretch bg-neon-cyan/20"></span>
+        <button class="@Btn(CanPlay, "green")" disabled="@(!CanPlay)" @onclick="PlayRoom" title="Starts from the selected room, with the preview's inventory and flags">▶ Play room</button>
+        <button class="@Btn(CanPlay, "green")" disabled="@(!CanPlay)" @onclick="PlayGame" title="Starts the whole game from the beginning">▶▶ Play game</button>
+
+        <span class="ml-auto text-xs @(Studio.HasErrors ? "text-red-400" : "text-neon-green/80")">
+            @if (Studio.Source is null) { <text>no story open</text> }
+            else if (Studio.HasErrors) { <text>✖ @Studio.Diagnostics.Count(d => d.IsError) errors</text> }
+            else { <text>✔ valid story · @(Studio.Definition?.Rooms.Count ?? 0) rooms</text> }
+        </span>
+    </header>
+
+    @if (Studio.Source is null)
+    {
+        <div class="flex flex-1 items-center justify-center text-neon-cyan/70">
+            <p>Choose a story from the menu above to get started.</p>
+        </div>
+    }
+    else
+    {
+        <div class="flex min-h-0 flex-1">
+
+            @* ---------------- left: scenes and files ---------------- *@
+            <aside class="thin-scroll w-72 shrink-0 overflow-y-auto border-r border-neon-cyan/20 bg-panel/60 p-3">
+                <h2 class="mb-2 text-xs uppercase tracking-widest text-neon-cyan/70">Scenes</h2>
+                @if (Studio.Definition is null)
+                {
+                    <p class="text-xs text-slate-400">Fix the errors to see the scenes.</p>
+                }
+                else
+                {
+                    <div class="mb-3 grid grid-cols-2 gap-2">
+                        @foreach (var room in Studio.Definition.Rooms.Values)
+                        {
+                            var bg = room.Backgrounds.FirstOrDefault()?.Image;
+                            <button class="@RoomCard(room.Id)" @onclick="() => SelectRoom(room.Id)" title="@room.Title">
+                                @if (bg is not null)
+                                {
+                                    <img class="pixel aspect-[16/10] w-full object-cover" src="@($"{Studio.AssetBase}/{bg}")" alt="@room.Id" loading="lazy" />
+                                }
+                                <span class="block truncate px-1 py-0.5 text-left text-xs">@room.Id</span>
+                            </button>
+                        }
+                    </div>
+                }
+
+                <form class="mb-4 flex gap-1" @onsubmit="CreateRoom">
+                    <input @bind="_newRoom" @bind:event="oninput" placeholder="new room (id)" class="min-w-0 flex-1 rounded border border-neon-cyan/30 bg-black px-2 py-1 text-xs outline-none placeholder:text-slate-500" />
+                    <button class="rounded border border-neon-green/60 px-2 text-xs text-neon-green hover:bg-neon-green/10 disabled:opacity-40" disabled="@string.IsNullOrWhiteSpace(_newRoom)">+</button>
+                </form>
+                @if (_roomError is not null) { <p class="mb-3 text-xs text-red-400">@_roomError</p> }
+
+                <h2 class="mb-1 text-xs uppercase tracking-widest text-neon-cyan/70">File</h2>
+                <FileTree Paths="Studio.Files()" Selected="@(_image ?? Studio.OpenPath)" IsDirty="Studio.IsDirty" OnOpen="OpenAny" />
+            </aside>
+
+            @* ---------------- centre: editor / image + diagnostics ---------------- *@
+            <main class="flex min-w-0 flex-1 flex-col">
+                <div class="flex items-center gap-2 border-b border-neon-cyan/20 bg-panel px-3 py-1 text-xs">
+                    <span class="text-neon-cyan">@(_image ?? Studio.OpenPath ?? "—")</span>
+                    @if (_image is null && Studio.OpenPath is { } p && Studio.IsDirty(p))
+                    {
+                        <span class="text-neon-yellow">● modified</span>
+                        <button class="ml-2 rounded border border-neon-pink/60 px-2 text-neon-pink hover:bg-neon-pink/10" @onclick="SaveCurrent">Save (Ctrl+S)</button>
+                    }
+                </div>
+
+                <div class="relative min-h-0 flex-1">
+                    @* the editor stays mounted (hidden behind an image) so undo history and cursors are kept *@
+                    <div class="@(_image is null ? "h-full" : "hidden")">
+                        <CodeEditor @ref="_editor" Path="@Studio.OpenPath" Text="@(Studio.OpenPath is null ? "" : Studio.ReadText(Studio.OpenPath))"
+                                    Diagnostics="Studio.Diagnostics" OnChanged="OnEditorChanged" OnSave="SaveCurrent" />
+                    </div>
+                    @if (_image is not null)
+                    {
+                        <div class="absolute inset-0 flex items-center justify-center overflow-auto bg-black p-4">
+                            <img class="pixel max-h-full max-w-full object-contain" src="@($"{Studio.AssetBase}/{_image.Replace("assets/", "")}")" alt="@_image" />
+                        </div>
+                    }
+                </div>
+
+                <div class="thin-scroll h-32 overflow-y-auto border-t border-neon-cyan/20 bg-panel/80 p-2 text-xs">
+                    @if (Studio.Diagnostics.Count == 0)
+                    {
+                        <p class="text-neon-green/80">No problems.</p>
+                    }
+                    else
+                    {
+                        @foreach (var d in Studio.Diagnostics)
+                        {
+                            <button class="block w-full text-left hover:bg-white/5 @(d.IsError ? "text-red-400" : "text-neon-yellow")" @onclick="() => GoTo(d)">
+                                @($"{d.File}({d.Line},{d.Column})") — @d.Code: @d.Message
+                            </button>
+                        }
+                    }
+                </div>
+            </main>
+
+            @* ---------------- right: preview and play ---------------- *@
+            <section class="thin-scroll flex w-[34rem] shrink-0 flex-col overflow-y-auto border-l border-neon-cyan/20 bg-panel/60">
+                <div class="flex border-b border-neon-cyan/20 text-xs">
+                    <button class="@Tab("scene")" @onclick='() => _tab = "scene"'>Scene preview</button>
+                    <button class="@Tab("play")" @onclick='() => _tab = "play"'>Play</button>
+                </div>
+
+                @if (_tab == "scene")
+                {
+                    @if (PreviewRoom is { } room)
+                    {
+                        <ScenePreview Scene="_previewScene" AssetBase="@Studio.AssetBase" Graphics="@Studio.Graphics" Source="Studio.Source" />
+                        <div class="space-y-3 p-3">
+                            <div>
+                                <h3 class="text-neon-pink">@room.Title <span class="text-xs text-slate-500">(@room.Id)</span></h3>
+                                <p class="text-xs text-slate-400">@room.Description</p>
+                            </div>
+                            @Toggles("Items in the room", ItemRefs(room), _previewItems, "item")
+                            @Toggles("In the inventory", HasRefs(room), _previewHas, "has")
+                            @Toggles("Active flags", FlagRefs(room), _previewFlags, "flag")
+                            <button class="@Btn(CanPlay, "green")" disabled="@(!CanPlay)" @onclick="PlayRoom">▶ Play this room</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="p-4 text-slate-400">Select a scene on the left.</p>
+                    }
+                }
+                else
+                {
+                    @if (_playError is not null)
+                    {
+                        <pre class="m-3 whitespace-pre-wrap rounded border border-red-500/50 p-3 text-xs text-red-300">@_playError</pre>
+                    }
+                    @if (_play is null)
+                    {
+                        <p class="p-4 text-slate-400">Use «Play room» or «Play game»: it starts from what is in the editor, even unsaved.</p>
+                    }
+                    else
+                    {
+                        <div class="relative w-full" style="aspect-ratio: 16 / 10;">
+                            <GameView Session="_play" AssetBase="@Studio.AssetBase" ShowHeader="false" LogMaxHeight="7.5rem" Graphics="@Studio.Graphics" />
+                        </div>
+                        <div class="flex items-center gap-2 p-3 text-xs">
+                            <span class="text-slate-400">Room: <span class="text-neon-cyan">@_play.State.RoomId</span> · flags: @(_play.State.Flags.Count == 0 ? "—" : string.Join(", ", _play.State.Flags))</span>
+                            <button class="ml-auto @Btn(true)" @onclick="Restart">Restart</button>
+                        </div>
+                        @if (_play.Loc.Missing.Count > 0)
+                        {
+                            <div class="mx-3 mb-3 rounded border border-neon-yellow/40 p-2 text-xs text-neon-yellow">
+                                <div class="mb-1">Untranslated texts seen in «@_play.Language» (@_play.Loc.Missing.Count):</div>
+                                <ul class="thin-scroll max-h-24 list-disc overflow-y-auto pl-4 text-slate-300">
+                                    @foreach (var m in _play.Loc.Missing) { <li class="truncate" title="@m">@m</li> }
+                                </ul>
+                            </div>
+                        }
+                        <p class="px-3 pb-3 text-xs text-slate-500">Inventory: @(_play.State.Inventory.Count == 0 ? "—" : string.Join(", ", _play.State.Inventory))</p>
+                    }
+                }
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly InteractiveServerRenderMode renderMode = new(prerender: false);
+
+    private CodeEditor? _editor;
+    private string _tab = "scene";
+    private string? _image, _selectedRoom, _newRoom = "", _roomError, _playError;
+    private SceneSnapshot? _previewScene;
+    private GameSession? _play;
+    private bool _lastPlayWasRoom;
+    private CancellationTokenSource? _debounce;
+
+    private readonly HashSet<string> _previewItems = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _previewHas = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _previewFlags = new(StringComparer.OrdinalIgnoreCase);
+
+    private bool CanPlay => Studio.Source is not null && !Studio.HasErrors && Studio.Definition is not null;
+    private RoomDefinition? PreviewRoom =>
+        Studio.Definition is { } d && _selectedRoom is not null && d.Rooms.TryGetValue(_selectedRoom, out var r) ? r : null;
+
+    protected override void OnInitialized() => Studio.Changed += OnStudioChanged;
+
+    private void OnStudioChanged()
+    {
+        // keep the selection valid after the story was edited
+        if (Studio.Definition is { } d && (_selectedRoom is null || !d.Rooms.ContainsKey(_selectedRoom)))
+            ResetPreview(d.Rooms.ContainsKey(d.StartRoom) ? d.StartRoom : d.Rooms.Keys.FirstOrDefault());
+        else RecomputePreview();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    // ---- story and files ----
+
+    private async Task OnStoryChanged(ChangeEventArgs e)
+    {
+        var name = e.Value?.ToString();
+        if (string.IsNullOrEmpty(name)) return;
+        _image = null; _selectedRoom = null; _play = null; _playError = null;
+        await Studio.OpenStoryAsync(name);
+    }
+
+    private void OnGraphicsChanged(ChangeEventArgs e) => Studio.Graphics = CyberQuest.UI.Services.Graphics.Normalize(e.Value?.ToString());
+
+    private void OnLanguageChanged(ChangeEventArgs e) => Studio.Language = e.Value?.ToString() ?? "en";
+
+    private void OpenAny(string path)
+    {
+        if (StudioSession.IsImage(path)) _image = path;
+        else if (StudioSession.IsEditable(path)) { _image = null; Studio.Open(path); }
+    }
+
+    private async Task GoTo(StoryDiagnostic d)
+    {
+        _image = null;
+        if (Studio.OpenPath != d.File) Studio.Open(d.File);
+        await Task.Delay(120);
+        if (_editor is not null) await _editor.RevealAsync(d.Line, d.Column);
+    }
+
+    private void SaveCurrent() { if (Studio.OpenPath is { } p) Studio.Save(p); }
+    private void SaveAll() => Studio.SaveAll();
+    private Task CheckNow() => Studio.RefreshAsync();
+
+    private async Task OnEditorChanged((string Path, string Text) change)
+    {
+        Studio.SetBuffer(change.Path, change.Text);
+        // check shortly after the last keystroke
+        _debounce?.Cancel();
+        var cts = _debounce = new CancellationTokenSource();
+        try { await Task.Delay(600, cts.Token); await Studio.RefreshAsync(cts.Token); }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task CreateRoom()
+    {
+        _roomError = null;
+        try { await Studio.NewRoomAsync(_newRoom); _newRoom = ""; _image = null; }
+        catch (Exception ex) { _roomError = ex.Message; }
+    }
+
+    // ---- scene preview ----
+
+    private void SelectRoom(string id)
+    {
+        ResetPreview(id);
+        _tab = "scene"; _image = null;
+        var file = $"rooms/{id}.bas";
+        if (Studio.ScriptFiles().Contains(file)) Studio.Open(file);
+    }
+
+    private void ResetPreview(string? id)
+    {
+        _selectedRoom = id;
+        _previewItems.Clear(); _previewHas.Clear(); _previewFlags.Clear();
+        if (PreviewRoom is { } r) foreach (var c in r.Contents) _previewItems.Add(c);
+        RecomputePreview();
+    }
+
+    private void RecomputePreview()
+    {
+        if (Studio.Definition is null || PreviewRoom is null) { _previewScene = null; return; }
+        var state = new GameState { RoomId = PreviewRoom.Id };
+        state.ContentsOf(PreviewRoom.Id).AddRange(_previewItems);
+        state.Inventory.AddRange(_previewHas);
+        foreach (var f in _previewFlags) state.Flags.Add(f);
+        _previewScene = SceneComposer.Compose(Studio.Definition, state, PreviewRoom.Id);
+    }
+
+    private static IEnumerable<Condition> Conditions(RoomDefinition r) =>
+        r.Backgrounds.SelectMany(l => l.Conditions).Concat(r.Sprites.SelectMany(l => l.Conditions)).Concat(r.Effects.SelectMany(e => e.Conditions));
+    private static IReadOnlyList<string> ItemRefs(RoomDefinition r) =>
+        r.Contents.Concat(Conditions(r).Where(c => c.Kind == "item").Select(c => c.Argument)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    private static IReadOnlyList<string> HasRefs(RoomDefinition r) =>
+        Conditions(r).Where(c => c.Kind == "has").Select(c => c.Argument).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    private static IReadOnlyList<string> FlagRefs(RoomDefinition r) =>
+        Conditions(r).Where(c => c.Kind == "flag").Select(c => c.Argument).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    private RenderFragment Toggles(string title, IReadOnlyList<string> names, HashSet<string> set, string kind) => __b =>
+    {
+        if (names.Count == 0) return;
+        __b.OpenElement(0, "div");
+        __b.OpenElement(1, "div"); __b.AddAttribute(2, "class", "mb-1 text-xs uppercase tracking-widest text-neon-cyan/70"); __b.AddContent(3, title); __b.CloseElement();
+        __b.OpenElement(4, "div"); __b.AddAttribute(5, "class", "flex flex-wrap gap-2");
+        foreach (var n in names)
+        {
+            var name = n;
+            __b.OpenElement(6, "label"); __b.SetKey(name);
+            __b.AddAttribute(7, "class", "flex cursor-pointer items-center gap-1 rounded border border-neon-cyan/30 px-2 py-0.5 text-xs hover:bg-white/5");
+            __b.OpenElement(8, "input"); __b.AddAttribute(9, "type", "checkbox"); __b.AddAttribute(10, "checked", set.Contains(name));
+            __b.AddAttribute(11, "onchange", EventCallback.Factory.Create<ChangeEventArgs>(this, e =>
+            {
+                if (e.Value is true) set.Add(name); else set.Remove(name);
+                RecomputePreview();
+            }));
+            __b.CloseElement();
+            __b.AddContent(12, name);
+            __b.CloseElement();
+        }
+        __b.CloseElement(); __b.CloseElement();
+    };
+
+    // ---- play ----
+
+    private async Task StartAsync(GameStartOptions? options, bool isRoom)
+    {
+        _playError = null;
+        if (_play is not null) { var old = _play; _play = null; await old.DisposeAsync(); }
+        try
+        {
+            _play = await Studio.PlayAsync(options);
+            _lastPlayWasRoom = isRoom;
+            _tab = "play";
+        }
+        catch (StoryLoadException ex) { _playError = ex.Message; _tab = "play"; }
+        catch (Exception ex) { _playError = ex.Message; _tab = "play"; }
+    }
+
+    private Task PlayGame() => StartAsync(null, false);
+
+    private Task PlayRoom() => PreviewRoom is null ? PlayGame() : StartAsync(new GameStartOptions
+    {
+        Room = PreviewRoom.Id, Inventory = [.. _previewHas], Flags = [.. _previewFlags], ShowIntro = false,
+    }, true);
+
+    private Task Restart() => _lastPlayWasRoom ? PlayRoom() : PlayGame();
+
+    // ---- styling helpers ----
+
+    private static string Btn(bool enabled, string color = "pink") =>
+        $"rounded border px-3 py-1 text-xs disabled:opacity-40 {(color == "green" ? "border-neon-green/60 text-neon-green hover:bg-neon-green/10" : "border-neon-pink/60 text-neon-pink hover:bg-neon-pink/10")}";
+
+    private string RoomCard(string id) =>
+        $"overflow-hidden rounded border text-left transition hover:border-neon-pink {(id == _selectedRoom ? "border-neon-pink shadow-[0_0_10px_rgba(255,45,149,.5)]" : "border-neon-cyan/30")}";
+
+    private string Tab(string t) =>
+        $"flex-1 px-3 py-2 {(t == _tab ? "border-b-2 border-neon-pink text-neon-pink" : "text-slate-400 hover:text-slate-200")}";
+
+    public void Dispose()
+    {
+        Studio.Changed -= OnStudioChanged;
+        _debounce?.Cancel();
+        if (_play is not null) _ = _play.DisposeAsync().AsTask();
+    }
+}
