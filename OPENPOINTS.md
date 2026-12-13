@@ -6,7 +6,7 @@ Known things, limits and questions still unanswered. Each one says what happens 
 
 | # | Question | Today | Proposal |
 |---|---|---|---|
-| D1 | **Where the Decision client lives** | Added in `D:\Dev\MarcoParenzan\RalfAI` (`IDecisionClient` in Abstractions 1.0.1, `FoundryDecisionClient` and `DecisionClientFactory` in Providers 1.0.5), packages in the local feed. **The changes are not committed**, and the repo already had other pending changes. | Review and commit in RalfAI; then possibly also expose a `Decide(...)` function to QBSharp scripts (not done). |
+| D1 | **Where the Decision client lives** | In RalfAI (`IDecisionClient` in Abstractions, `FoundryDecisionClient` and `DecisionClientFactory` in Providers), committed there; packages on the public feed. | Possibly also expose a `Decide(...)` function to QBSharp scripts (not done). |
 | D2 | **How QBSharp arrives** | `QBSharp.Core 0.7.0-alpha.4` packed by hand from the Screen9 repo into the local feed (without touching Screen9). | Have the Screen9 repo publish the package with its own `ops`, so the version has a single origin. |
 | D3 | **Engine version** | `0.1.0-alpha.1`, a prerelease because it depends on a prerelease. | Move to `0.1.0` when QBSharp is stable. |
 | D4 | **Localisation model** | Logic is English; texts are keyed by their English source text (gettext style) in `lang/<code>.bas`. Changing the English wording of a text breaks its translations (they show as missing). | Keep English texts stable, or move to explicit keys (`Say("rattler.pitch")`) if stories grow large; the Studio's translation panel (roadmap) would make either safe. |
@@ -28,7 +28,7 @@ Known things, limits and questions still unanswered. Each one says what happens 
 | L10 | **One QBSharp instance per game** | Every `GameSession` reloads the story (parse + running `story.bas`): negligible for ep01, to be measured for large stories. | Cache the `StoryDefinition` for read-only games. |
 | L11 | **Studio without automated tests** | The flow (open story, live diagnostics, preview, Play) is verified by driving a browser; the automated tests cover the engine (55) and the retro renderer (8). | Roadmap 0.2. |
 | L12 | **Accessibility** | The canvas has no text equivalent besides the chat; no keyboard navigation in the Studio beyond the native one. | Alternative scene descriptions (`Room.Description` is already available). |
-| L13 | **Feed path in `nuget.config`** | `D:\Dev\NuGetLocalFeed` is fixed: on another machine restoring the local packages fails. | An environment variable or a shared feed. |
+| L13 | **Feed in `nuget.config`** | Solved on 2026-12-13: the repository restores from the public feed. A package packed only locally needs `--source` or a local `nuget.config`. | — |
 
 | L14 | **Missing translations of hook texts are found only at run time** | `CheckAsync` warns for the texts the story declares (intro, titles, descriptions, names); `g.Say` lines are reported by `Localizer.Missing` while playing (the Studio lists them). | Static extraction of `g.Say("...")` literals (roadmap: translation panel). |
 | L15 | **One string per source text** | No plurals, gender or per-language word order beyond `{0}` placeholders; dynamic text built with `&` is not translatable (use `g.Say("... {0} ...", value)`). | Roadmap. |

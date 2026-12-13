@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: **alpha** (`CyberQuest.Engine 0.1.0-alpha.1`). What exists works and is covered by tests; what follows is in
+Status: **alpha** (`CyberQuest.Engine 0.1.0-alpha.2`). What exists works and is covered by tests; what follows is in
 order of priority, not of date.
 
 ## Done
@@ -56,7 +56,7 @@ order of priority, not of date.
 - [ ] **Studio as a tool**: a `dotnet tool` (`cyberquest-studio`) and a Player that can be published as a single
   executable.
 - [ ] **Observable game state** in the Studio: edit flags and inventory during Play, step through the hooks.
-- [ ] **Publishing** the package to a non-local feed, once `QBSharp.Core` and `RalfAI.*` are published.
+- [ ] **Publishing** the package to a non-local feed, (`QBSharp.Core` and `RalfAI.*` are on the public feed).
 - [ ] **Multi-user hosting** of the Player (persistent sessions, cost limits for the calls to Decision-1).
 
 ## Out of scope (for now)

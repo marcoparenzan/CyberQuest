@@ -13,7 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\CyberQuest.Engine\CyberQuest.Engine.csproj" />
     <ProjectReference Include="..\CyberQuest.Retro\CyberQuest.Retro.csproj" />
-    <PackageReference Include="RalfAI.Providers" Version="1.0.5" />
+    <PackageReference Include="RalfAI.Providers" Version="1.0.5.1" />
   </ItemGroup>
 
   <!-- Tailwind scans every Razor file of the solution and writes wwwroot/cyberquest.css (run `npm install` once here). -->

@@ -88,8 +88,8 @@ understands other languages by itself. `ep01` ships with `lang/it.bas`. See [USA
 
 ## Quick start
 
-You need .NET 11 (Player and Studio) and the local feed with `QBSharp.Core` and `RalfAI.*` in `D:\Dev\NuGetLocalFeed`
-(see [nuget.config](nuget.config)).
+You need .NET 11 (Player and Studio). `QBSharp.Core`, `RalfAI.*` and `Screen9` are restored from the public feed
+`https://nuget.marcoparenzan.com/v3/index.json` (already set in [nuget.config](nuget.config)).
 
 ```powershell
 dotnet test                                          # 63 tests
@@ -117,6 +117,6 @@ the prompts in [docs/scene-prompts.md](docs/scene-prompts.md).
 
 | What | Where | Note |
 |---|---|---|
-| **QBSharp.Core** `0.7.0-alpha.4` | `Screen9` repo, packed into the local feed | The story interpreter. |
-| **RalfAI.Abstractions** `1.0.1`, **RalfAI.Providers** `1.0.5` | `RalfAI` repo, local feed | Added `IDecisionClient` for Microsoft-Decision-1. The changes to RalfAI are in the working tree, not yet committed. |
+| **QBSharp.Core** `0.7.0-alpha.4.1`, **Screen9** `1.0.0.1` | `Screen9` repo, public feed | The story interpreter. |
+| **RalfAI.Abstractions** `1.0.1.1`, **RalfAI.Providers** `1.0.5.1` | `RalfAI` repo, public feed | Provide `IDecisionClient` for Microsoft-Decision-1. |
 | Monaco `0.52.2` | jsDelivr CDN | Studio only, needs the network. |

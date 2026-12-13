@@ -239,7 +239,7 @@ Play room / Play game ─► GameSession.StartAsync(overlay, GameStartOptions{Ro
 
 ## NuGet package
 
-`CyberQuest.Engine` (`0.1.0-alpha.1`) is packed with `ops/pack.ps1` into the local feed. It depends on `QBSharp.Core`
+`CyberQuest.Engine` (`0.1.0-alpha.2`) is packed with `ops/pack.ps1` into the local feed. It depends on `QBSharp.Core`
 (alpha, which is why the version is a prerelease) and `RalfAI.Abstractions`. A consumer (verified with a console app
 outside the repository) needs only the feed and a `PackageReference`; the example is in the package README.
 

@@ -62,7 +62,7 @@ Without credentials (or when the model is unsure or does not answer) `FallbackPa
 ## Requirements
 
 - .NET 10 or later.
-- Depends on `QBSharp.Core` and `RalfAI.Abstractions`, published in the local feed (`D:\Dev\NuGetLocalFeed`): add it
+- Depends on `QBSharp.Core` and `RalfAI.Abstractions`, published in the feed `https://nuget.marcoparenzan.com/v3/index.json`: add it
   to the NuGet sources of the project that consumes the package.
 
 Full documentation: README, ARCHITECTURE, USAGE, ROADMAP and OPENPOINTS in the repository root.

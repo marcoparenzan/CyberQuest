@@ -3,8 +3,8 @@
 ## Requirements
 
 - **.NET 11 SDK** for Player and Studio, runtime 10 for the engine and the tests (`net10.0`).
-- The **local NuGet feed** `D:\Dev\NuGetLocalFeed` with `QBSharp.Core 0.7.0-alpha.4`, `RalfAI.Abstractions 1.0.1`,
-  `RalfAI.Providers 1.0.5` (already configured in [nuget.config](nuget.config)).
+- The public feed `https://nuget.marcoparenzan.com/v3/index.json` for `QBSharp.Core 0.7.0-alpha.4.1`, `RalfAI.Abstractions 1.0.1.1`,
+  `RalfAI.Providers 1.0.5.1` and `Screen9 1.0.0.1` (already set in [nuget.config](nuget.config)).
 - Node.js **only** to regenerate Tailwind's CSS (the generated file is in the repository, so it is not needed to build
   and play).
 - A network connection for the **Studio**: Monaco is loaded from the jsDelivr CDN.
@@ -272,7 +272,7 @@ Play is disabled while the story has errors.
 In another project (with `D:\Dev\NuGetLocalFeed` among the NuGet sources):
 
 ```xml
-<PackageReference Include="CyberQuest.Engine" Version="0.1.0-alpha.1" />
+<PackageReference Include="CyberQuest.Engine" Version="0.1.0-alpha.2" />
 ```
 
 ```csharp

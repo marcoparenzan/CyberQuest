@@ -9,7 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CyberQuest.Engine\CyberQuest.Engine.csproj" />
-    <PackageReference Include="Screen9" Version="1.0.0" />
+    <PackageReference Include="Screen9" Version="1.0.0.1" />
     <PackageReference Include="StbImageSharp" Version="2.30.15" />
   </ItemGroup>
 
